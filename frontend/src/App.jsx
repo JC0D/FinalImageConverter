@@ -2,14 +2,15 @@ import React, { useState } from "react";
 import Swal from "sweetalert2";
 import "./App.css";
 
+
 const SUPPORTED_FORMATS = [
-  "webp", "png", "jpg", "jpeg", "bmp", "tiff", "gif", "heic", "avif", "zip"
+  "webp", "png", "jpg", "jpeg", "bmp", "tiff", "gif", "heic", "heif" , "avif"
 ];
 
 function App() {
   const [images, setImages] = useState([]);
   const [zipFormat, setZipFormat] = useState("webp");
-
+  const [zipLoading, setZipLoading] = useState(false);
   /* =========================
      HANDLE FILES
   ========================== */
@@ -23,9 +24,11 @@ function App() {
     all.forEach((file) => {
       const isImage =
         file.type.startsWith("image/") ||
+        file.name.toLowerCase().endsWith(".zip") ||
         SUPPORTED_FORMATS.some((ext) =>
         file.name.toLowerCase().endsWith("." + ext)
-      );
+    );
+
 
       if (!isImage) {
         unsupported.push(file.name);
@@ -154,11 +157,21 @@ function App() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download =
+      if (img.file.name.toLowerCase().endsWith(".zip")){
+        a.download = "converted_images.zip";
+      } else {
+        a.download = 
         img.file.name.replace(/\.[^/.]+$/, "") +
         "." +
         img.format;
+      }
+
       a.click();
+      // a.download =
+      //   img.file.name.replace(/\.[^/.]+$/, "") +
+      //   "." +
+      //   img.format;
+      // a.click();
 
       Swal.fire("Success!", "Image converted successfully.", "success");
     } catch {
@@ -177,8 +190,9 @@ function App() {
   ========================== */
 
   const downloadAll = async () => {
-    const formData = new FormData();
+    setZipLoading(true); 
 
+    const formData = new FormData();
     images.forEach((img) => {
       formData.append("files", img.file);
       formData.append("formats", zipFormat);
@@ -203,9 +217,11 @@ function App() {
       a.click();
 
       Swal.fire("Success!", "ZIP downloaded.", "success");
-    } catch {
+      } catch (err) {
       Swal.fire("Error", "ZIP creation failed.", "error");
-    }
+      } finally {
+        setZipLoading(false);
+      }
   };
 
   /* =========================
@@ -213,7 +229,7 @@ function App() {
   ========================== */
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-blue-50 to-indigo-100">
+    <div className="min-h-screen from-blue-50 via-blue-50 to-indigo-100">
       {/* Header */}
       <header className="text-center py-16">
         <h1 className="text-6xl font-bold text-blue-900">
@@ -238,7 +254,7 @@ function App() {
             type="file"
             id="fileInput"
             multiple
-            accept="image/*"
+            accept="image/*,.zip"
             className="hidden"
             onChange={(e) =>
               handleFiles(e.target.files)
@@ -274,10 +290,23 @@ function App() {
             <div className="flex gap-3">
               <button
                 onClick={downloadAll}
-                className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
+                disabled={zipLoading}
+                className={`px-6 py-2 rounded-lg text-white flex items-center gap-2 ${
+                  zipLoading
+                  ? "bg-blue-400 cursor-not-allowed"
+                  : "bg-blue-600 hover:bg-blue-700"
+                }`}
               >
-                Download ZIP
-              </button>
+                {zipLoading ? (
+                  <>
+                    <div className="spinner"></div>
+                    Downloading ZIP...
+                  </>
+                ) : (
+                  "Download ZIP"
+                )}
+                </button>
+
               <button
                 onClick={() => setImages([])}
                 className="bg-red-500 text-white px-6 py-2 rounded-lg hover:bg-red-600"
@@ -332,18 +361,22 @@ function App() {
                       disabled={img.loading}
                       className="flex-1 bg-blue-600 text-white py-2 rounded-lg"
                     >
-                      {img.loading
-                        ? "⏳ Converting..."
-                        : "Convert"}
+                      {img.loading ? (
+                        <div className="flex items-center justify-center gap-2">
+                          <div className="spinner"></div>
+                          Converting...
+                        </div>
+                      ) : (
+                        "Convert"
+                      )}
                     </button>
-
                     <button
                       onClick={() =>
                         removeImage(index)
                       }
                       className="bg-red-500 text-white px-4 rounded-lg"
                     >
-                      ✕
+                      X
                     </button>
                   </div>
                 </div>

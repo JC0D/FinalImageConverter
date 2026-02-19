@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pillow_heif import register_heif_opener
-import pillow_avif_plugin  # AVIF support auto-registered
+import pillow_avif  # AVIF support auto-registered
 import os
 import uuid
 import zipfile
@@ -49,40 +49,48 @@ SUPPORTED_FORMATS = {
     "tiff": "TIFF",
     "gif": "GIF",
     "avif": "AVIF",
-    "heic": "HEIC",
+    "heic": "HEIF",
+    "heif": "HEIF"
 }
 
 # =========================
 # HELPER FUNCTION
 # =========================
-def convert_image(input_path: str, output_ext: str, output_filename: str | None = None) -> str:
+def convert_image(input_path: str, output_ext: str) -> str:
     pil_format = SUPPORTED_FORMATS.get(output_ext.lower())
     if pil_format is None:
         raise ValueError(f"Unsupported output format: {output_ext}")
 
     with Image.open(input_path) as image:
-        # Convert to RGB if needed
-        if pil_format in ["JPEG", "HEIC", "AVIF"]:
+
+        if pil_format in ["JPEG", "HEIF", "AVIF"]:
             image = image.convert("RGB")
 
-        # Generate output name
-        if output_filename:
-            base, _ = os.path.splitext(output_filename)
-            output_name = f"{base}.{output_ext}"
-        else:
-            output_name = f"{uuid.uuid4()}.{output_ext}"
+        # 🔥 Preserve original filename
+        original_name = os.path.basename(input_path)
+        base_name = os.path.splitext(original_name)[0]
 
+        output_name = f"{base_name}.{output_ext}"
         output_path = os.path.join(OUTPUT_DIR, output_name)
 
-        # Save with special handling
-        if pil_format == "HEIC":
-            image.save(output_path, format="HEIC", quality=90, save_all=True)
+        # 🔥 Handle duplicate names safely
+        counter = 1
+        while os.path.exists(output_path):
+            output_name = f"{base_name}_{counter}.{output_ext}"
+            output_path = os.path.join(OUTPUT_DIR, output_name)
+            counter += 1
+
+        if pil_format == "HEIF":
+            image.save(output_path, format="HEIF", quality=90)
+
         elif pil_format == "AVIF":
-            image.save(output_path, format="AVIF", quality=90, save_all=True)
+            image.save(output_path, format="AVIF", quality=90)
+
         else:
             image.save(output_path, format=pil_format)
 
     return output_path
+
 
 # =========================
 # SINGLE IMAGE CONVERT
@@ -110,10 +118,20 @@ async def convert(file: UploadFile = File(...), format: str = Form(...)):
                     for f_name in files:
                         in_file = os.path.join(root, f_name)
                         try:
-                            out_file = convert_image(in_file, format)
-                            converted_files.append(out_file)
-                        except Exception:
-                            continue
+                            base_name = os.path.splitext(f_name)[0]
+                            output_name = f"{base_name}.{format}"
+                            temp_output_path = os.path.join(UPLOAD_DIR, output_name)
+                            with Image.open(in_file) as image:
+                                if format.lower() in ["jpg", "jpeg", "heif", "avif"]:
+                                    image = image.convert("RGB")
+                                image.save(temp_output_path, SUPPORTED_FORMATS[format.lower()])
+
+                            converted_files.append(temp_output_path)
+
+                        except Exception as e:
+                            print("Skipped File:", in_file, "Error:", e)
+                        continue
+
 
                 # Make a ZIP of converted images
                 zip_output = os.path.join(OUTPUT_DIR, f"{uuid.uuid4()}.zip")
